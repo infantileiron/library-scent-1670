@@ -47,7 +47,28 @@ NGINX 提供本机 HTTP 入口，PostgreSQL 保存数据版本、计算和签审
 | 提交计算 | `POST /api/runs`，JSON 为 `{"dataset_id":"…","options":{}}` |
 | 轮询实算和查阅交接清单 | `GET /api/runs/{run_id}`、`GET /api/plans/{run_id}` |
 | 记录复核 | `POST /api/plans/{run_id}/review`，JSON 为 `{"decision":"approved","note":"已核对明细"}`，退回用 `returned` |
-| 导出已签发的工作清单 | `GET /api/plans/{run_id}/export` |
+| 请求期末盲考判卷单 | `POST /api/plans/{run_id}/grading`，同场重复提交只返回同一单，不重复出单 |
+| 查阅判卷单 | `GET /api/plans/{run_id}/grading`（状态 `queued`/`running`/`succeeded`/`failed`） |
+| 导出已签发的工作清单与签字版判卷单 | `GET /api/plans/{run_id}/export` |
+
+### 期末盲考判卷单
+
+老师请学员凭六项读数（fresh、green、floral、woody、spice、sweet）认出同香型的参考瓶，
+题卡保留原始小数。基础班与进阶班共用同一种判法：
+
+1. 只在与考瓶同一 `accord` 的参考瓶（`cohort=history`）中比对，跨香型不认；
+2. 六个维度按题卡原始小数**逐位精确比对**，六项全等才算同分瓶——不做距离换算、
+   不设容差，仅差十亿分之一分（1e-9）也是不同读数；
+3. 同分瓶恰有一瓶时，该瓶为唯一答案，本题**计分**；
+4. 同分瓶为零瓶或多于一瓶时，本题**不计分**；判卷单列全所有同分瓶号，
+   并注明“若计分，填任一同分瓶号均算答对”。
+
+基础班靠每道计分题获得一次香谱考核机会；进阶班以同一成绩选拔能辨出单瓶的学员，
+同分瓶不唯一的题没有加试，统一按不计分处理。
+
+判卷单由 worker 异步出单，租约过期的在途单可被接班 worker 接管，同一场只有一张单。
+reviewer 签审通过时冻结签字快照：此后迟到的判卷记录改不了已签答案，
+查看与导出的瓶号、计分决定一律照签字版本。960 瓶参考、40 瓶考样的整场出单在两秒内完成。
 
 数据导入按内容哈希去重。CSV 须包含下列字段和唯一的 `case_id`。
 `cohort` 接受 `history`（参考或训练）和 `candidate`（待计算）。
